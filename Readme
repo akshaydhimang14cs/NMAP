@@ -1,0 +1,287 @@
+# Nmap Learning Notes
+
+## Overview
+
+Nmap is a network scanning and enumeration tool used to discover live systems, identify open ports, detect running services, and gather technical details about a target host. 
+In practical security work, it is usually one of the first tools used because it helps build a clear picture of what is exposed before deeper testing begins.
+This note is meant to keep track of learning about Nmap in a way that is simple, organised, and easy to revise later. The focus is on understanding what each major concept means, what problem it solves, and how it fits into actual scanning work.
+
+
+## Why Nmap matters
+
+Before testing a system for weaknesses, it is necessary to know what is there. Nmap helps answer basic but important questions: Is the host alive? Which ports are open? What services are listening? What versions are running?
+That information is the starting point for both security assessment and audit-style review. In a BCP/DR or audit context, this also helps to show what services are exposed, what systems are reachable, and where risk may exist because of unnecessary or outdated services.
+
+
+## Understanding ports
+
+A port can be thought of as an entry point used by a specific service. A web server, SSH service, database, or mail service each listens on one or more ports so that network traffic reaches the correct application.
+A machine has 65535 ports, and some of them are widely known because certain services commonly use them, such as SSH on 22 and web traffic on 80 or 443. This is why port scanning is such an important first step: if the ports are known, the available services can be investigated next.
+
+
+### Basic port scan
+```
+nmap <target-ip>
+```
+
+This is the standard starting command. Nmap scans its default set of common TCP ports and reports whether each visible port is open, closed, or filtered.
+
+### Scan selected ports
+```bash
+nmap -p 22,80,443 <target-ip>
+nmap -p 1-1024 <target-ip>
+nmap -p- <target-ip>
+```
+
+`-p` chooses ports deliberately. The first example checks three named ports, the second checks the first 1024 ports, and `-p-` requests all TCP ports. A full-port scan can take longer, so it should be used only when it is justified by the agreed scan scope.
+
+## Basic purpose of a scan
+A scan is not only about listing open ports. A good scan helps answer several questions at once:
+	1. Which hosts on the network are alive 
+	2. Which ports are open, closed, or filtered 
+	3. Which services are running behind those ports 
+	4. Which versions of those services are visible 
+	5. Whether a target is worth investigating further 
+This is why Nmap is often described as both a discovery tool and a security auditing tool.
+
+
+## Common Nmap switches
+The following commands are a quick reference. The later sections explain the scan types in more detail.
+
+### Host and service identification
+```bash
+nmap -sV <target-ip>
+nmap -O <target-ip>
+sudo nmap -A <target-ip>
+```
+
+		1. "-sV" detects service versions 
+		2. "-O" attempts operating system detection 
+		3. "-A" enables aggressive scanning features such as service detection, OS detection, script scanning, and traceroute 
+These options matter because Nmap is flexible. The same tool can be used for a quick check, a careful audit, or a broader discovery exercise depending on how the command is built.
+
+
+### Port scan choices
+```bash
+nmap -sS <target-ip>
+nmap -sT <target-ip>
+sudo nmap -sU <target-ip>
+```
+
+		1. "-sS" performs a SYN scan 
+		2. "-sT" performs a TCP connect scan 
+		3. "-sU" performs a UDP scan
+		
+
+### Output, speed, and visibility
+```bash
+nmap -v <target-ip>
+nmap -vv <target-ip>
+nmap -T3 <target-ip>
+nmap -oN nmap_scan.txt <target-ip>
+nmap -oX nmap_scan.xml <target-ip>
+nmap -oA evidence/nmap_scan <target-ip>
+```
+		1. "-v" gives more progress information; "-vv" gives still more detail. It is helpful when learning or monitoring a long scan
+		2. "-T3" Timing templates can speed up or slow down the scan depending on the need.  Faster templates can reduce scan time but may create more network load or less reliable results; use the least aggressive setting that meets the assessment need.
+		3. Output options can save results into text or structured files for later analysis. "-oN" saves human-readable normal output; "-oX" saves XML for parsing by tools; "-oA" saves all three normal, XML, and grepable-style output with one base filename. Saving output is essential when scan results will become audit evidence.
+
+
+
+### Ping scan: discover hosts only
+```bash
+nmap -sn 192.168.1.0/24
+```
+"-sn" performs host discovery without a port scan. Replace the example subnet with an authorized range. This is useful for making an asset list before selecting individual targets for deeper scans.
+
+
+### ICMP echo discovery
+```bash
+nmap -PE <target-ip>
+```
+"-PE" asks Nmap to use ICMP echo requests, similar to a traditional ping, as part of host discovery. A missing reply does not prove that the host is down; firewalls often block ICMP.
+
+
+### Treat a target as online
+```bash
+nmap -Pn <target-ip>
+```
+"-Pn" skips host discovery and tells Nmap to scan as if the target is online. It is useful when ICMP or normal discovery traffic is blocked. It can make scans slower when used over a large range because Nmap tries each address instead of first identifying live hosts.
+
+
+
+## Scan types
+This explains several scan types. The important point is that scan type changes the packet behaviour, the quality of information, the permissions needed, and the chance that a target logs the scan.
+
+
+### TCP connect scan
+```bash
+nmap -sT <target-ip>
+nmap -sT -p 22,80,443 <target-ip>
+```
+"-sT" completes the full TCP connection. It is reliable and easy to understand, and it can be used when raw-packet privileges are not available. The trade-off is that a completed connection is more visible in target logs than a SYN scan.
+
+
+### SYN scan
+```bash
+sudo nmap -sS <target-ip>
+sudo nmap -sS -sV <target-ip>
+```
+"-sS" is commonly called a half-open scan. It sends the opening SYN packet and evaluates the reply without completing a normal full connection for an open port. It is typically faster and less visible than "-sT", and it usually needs sudo/root privileges because it uses raw packets.
+
+
+### UDP scan
+```bash
+sudo nmap -sU <target-ip>
+sudo nmap -sU -p 53,67,68,123,161 <target-ip>```
+"-sU" checks UDP ports, which is necessary because some important services use UDP rather than TCP. UDP scanning is often slower and harder to interpret because UDP has no TCP-style handshake. Nmap may report `open|filtered`, meaning it cannot tell whether the port is genuinely open or whether a filter silently dropped the probe.
+
+
+### NULL scan
+```bash
+sudo nmap -sN <target-ip>```
+"-sN" sends a TCP packet with no flags set. It is a specialized scan used to study how a target or filter responds to unusual traffic. It is not the normal first choice, and results can be unreliable on some systems.
+
+
+### FIN scan
+```bash
+sudo nmap -sF <target-ip>```
+"-sF" sends a TCP packet with the FIN flag. Like NULL scanning, it is a specialized technique useful for learning how TCP stacks and filters behave.
+
+
+### Xmas scan
+```sudo nmap -sX <target-ip>```
+"-sX" sends a packet with FIN, PSH, and URG flags. The name comes from the idea that several flags are “lit up” at once. 
+
+
+
+
+## Service and OS detection
+Finding an open port is only the beginning. The next question is what is actually listening on it.
+
+
+### Service version detection
+```nmap -sV <target-ip>
+nmap -sV -p 22,80,443 <target-ip>```
+"-sV" probes services and tries to identify the product and version. This information is useful for patch review and later vulnerability scanning, but a version shown by Nmap should still be verified before declaring a vulnerability.
+
+
+### OS detection
+```sudo nmap -O <target-ip>```
+"-O" attempts to infer the operating system from network behaviour. Treat the result as an estimate, not a guaranteed fact; firewalls, NAT, and incomplete responses can affect accuracy.
+
+
+
+
+## NSE scripts
+NSE means Nmap Scripting Engine. It extends Nmap beyond port discovery by running Lua-based scripts that collect information, check configurations, or test for selected weaknesses.
+
+
+### Run a named script
+```nmap --script ftp-anon -p 21 <target-ip>```
+This runs the "ftp-anon" script against FTP port 21. In an authorised lab, it checks whether anonymous FTP access is permitted. This is the type of script used in the room’s practical task.
+
+
+### Run a script category
+There are many categories available. Some useful categories include:
+	1. safe:- Won't affect the target
+	2. intrusive:- Not safe: likely to affect the target
+	3. vuln:- Scan for vulnerabilities
+	4. exploit:- Attempt to exploit a vulnerability
+	5. auth:- Attempt to bypass authentication for running services (e.g. Log into an FTP server anonymously)
+	6. brute:- Attempt to brute-force credentials for running services
+	7. discovery:- Attempt to query running services for further information about the network (e.g. query an SNMP server).
+
+```nmap --script safe <target-ip>
+nmap --script vuln <target-ip>```
+"--script safe" selects scripts intended to be low-risk. "--script vuln" selects scripts associated with vulnerability checking. A script category is not a guarantee that every result is harmless or accurate, so run intrusive categories only with explicit permission and document the scope.
+
+
+### Get help for a script
+```nmap --script-help ftp-anon```
+This shows what the script does, what ports it uses, and whether it accepts arguments. Reading the help before running an unfamiliar script is good practice.
+
+
+### Pass a script argument
+```nmap --script <script-name> --script-args <name=value> <target-ip>```
+"--script-args" supplies values needed by certain NSE scripts. The exact argument depends on the script, so the script help should be checked rather than guessing.
+
+
+## Firewall and filtering considerations
+Scan results are influenced by firewalls, intrusion-detection controls, routing, and packet filtering. A port reported as `filtered` normally means Nmap could not determine whether it is open because filtering prevented a useful response.
+The document introduces ideas such as packet fragmentation, bad checksums, scan delay, and "-Pn". These should be understood as techniques for studying how controls respond in an explicitly authorized test, not as shortcuts for bypassing security on systems without permission.
+
+
+### Reduce scan rate for a careful lab test
+```nmap -T2 <target-ip>
+nmap --scan-delay 1s <target-ip>```
+"-T2" uses a slower timing profile, while "--scan-delay 1s" inserts a delay between probes. These options can reduce load and make testing gentler, but they also make the scan take longer.
+
+
+### Packet fragmentation
+```sudo nmap -f <target-ip>```
+"-f" fragments certain probe packets. It is included here because it appears in advanced firewall-evasion learning. Do not use it outside a controlled lab or an agreed penetration-test scope, since it can complicate monitoring and may violate assessment rules.
+
+
+## Reading Nmap results
+Nmap commonly reports a port as one of the following:
+
+| State | Simple meaning | What to do next |
+|---|---|---|
+| `open` | A service accepted the probe | Identify the service and determine whether it is required |
+| `closed` | The host responded, but no service is listening there | Usually no direct service exposure, but keep the result as evidence |
+| `filtered` | Filtering prevented Nmap from deciding the state | Review firewall rules and scan scope before drawing conclusions |
+| `open|filtered` | Often seen in UDP; Nmap cannot distinguish open from filtered | Verify with targeted checks or system-side evidence |
+
+
+
+
+## Practical workflow
+A safe and sensible learning workflow is:
+
+1. Identify your own IP address and subnet.
+   ```ip a```
+
+2. Discover authorised hosts only.
+   ```nmap -sn <authorized-subnet>/24```
+
+3. Scan a selected target for common TCP ports.
+   ```nmap <target-ip>```
+
+4. Identify exposed service versions.
+   ```nmap -sV <target-ip>```
+
+5. Add OS detection only when useful.
+   ```sudo nmap -O <target-ip>```
+
+6. Run a carefully selected, authorised NSE check.
+   ```nmap --script ftp-anon -p 21 <target-ip>```
+
+7. Save the results as evidence.
+   ```nmap -sV -oA evidence/host1_service_scan <target-ip>```
+
+This order keeps the work organised: discovery first, then port exposure, then service detail, then selected deeper checks.
+
+
+
+## How this connects to real security work
+Nmap is a starting tool, not the final answer. It builds a technical picture of a host or network segment so that tools such as OpenVAS or Nessus can be used more intelligently afterward.
+For example, Nmap may show an exposed web server and its visible service version. A vulnerability scanner can then assess that host more broadly, correlate findings with known issues, and produce remediation-focused reports.
+
+
+
+## How this connects to audit and BCP/DR
+From a BCP/DR and audit viewpoint, Nmap supports evidence gathering. It helps identify exposed services, reachable systems, unnecessary ports, and possible weak configurations that matter when reviewing resilience and operational risk.
+For example, an unnecessary remote-access service on a critical server can increase the chance of unauthorised access or operational disruption. The audit finding should record the host, port, service, evidence file, business impact, owner, and recommended action rather than only copying a technical command output.
+
+## Key reminders
+1. Nmap discovers hosts, ports, services, and technical details.
+2. "-sn" discovers hosts without port scanning.
+3. "-sT" is a full TCP connect scan; `-sS` is a SYN scan.
+4. "-sU" is needed for UDP services but can be slow and uncertain.
+5. "-sV" identifies service versions; `-O` attempts OS detection.
+6. "-v" increases progress detail; `-oA` preserves useful evidence files.
+7. NSE scripts are powerful, so script purpose and authorization must be checked first.
+8. "-Pn" is useful when a host blocks normal discovery traffic.
+9. Scan results need context; an open port alone is not automatically a vulnerability
+
