@@ -1,1 +1,216 @@
+# Nmap Learning Notes - Part 2: NSE Scripts and Firewall Evasion
+
+## Overview
+This note continues the Nmap learning record, focused on the Nmap Scripting Engine (NSE) and firewall evasion techniques. 
+NSE is described by Nmap's own documentation as one of Nmap's most powerful and flexible features, because it lets a scan go beyond simple port checking into discovery, version detection, vulnerability checking, and even backdoor detection.
+
+Every concept below includes the actual command or switch that represents it, an explanation of what it does, and a use case connected to BCP/DR and audit work. 
+
+
+
+## What NSE actually is
+NSE scripts are written in the Lua programming language and are executed as part of an Nmap scan. Nmap's documentation lists five intended purposes for NSE: network discovery, more advanced version detection, vulnerability detection, backdoor detection, and even vulnerability exploitation for advanced users.
+This matters because NSE turns Nmap from "a port lister" into something closer to a lightweight, extensible assessment tool. For example, when the Heartbleed vulnerability was discovered, Nmap's developers released a detection script (`ssl-heartbleed`) within two days, showing how quickly NSE can respond to new risks.
+
+
+
+### Enabling NSE
+```nmap -sC <target-ip>```
+"-sC" runs the default set of NSE scripts. It is equivalent to "--script=default". This is the simplest way to get useful extra information without choosing scripts manually.
+
+```sudo nmap -A <target-ip>```
+"-A" also enables the default script set as part of its aggressive scanning bundle, alongside OS detection, version detection, and traceroute .
+
+
+
+
+## NSE script categories
+"--script=<category>" runs every script in that category against services that are actually present on the target, since a script tied to a specific service will only fire if that service is found open. This is an important detail: NSE does not blindly run every script everywhere; it checks relevance first through internal rules.
+
+
+
+### Running a category
+```nmap --script=vuln <target-ip>
+nmap --script=safe <target-ip>```
+"--script=vuln" loads every script in the `vuln` category, which checks for specific known vulnerabilities and normally only reports something if a vulnerability is actually found. 
+"--script=safe" loads scripts that were not designed to crash services or use excessive resources, making them lower risk to run.
+
+
+
+### The full list of official categories
+Nmap's documentation defines these categories: `auth`, `broadcast`, `brute`, `default`, `discovery`, `dos`, `exploit`, `external`, `fuzzer`, `intrusive`, `malware`, `safe`, `version`, and `vuln`. A short explanation of each, in plain language:
+
+| Category | What it does | Example script |
+| `auth` | Deals with authentication or bypassing it | `ftp-anon` |
+| `broadcast` | Discovers extra hosts by broadcasting on the LAN | varies |
+| `brute` | Tries to guess credentials by brute force | `http-brute` |
+| `default` | Balanced, fast, low-risk scripts run by `-sC`/`-A` | `ftp-anon`, `http-auth` |
+| `discovery` | Learns more about the network and services | `smb-enum-shares` |
+| `dos` | May cause denial of service as a side effect of testing | varies |
+| `exploit` | Actively tries to exploit a known vulnerability | `http-shellshock` |
+| `external` | Sends data to a third party service such as whois | `whois-ip` |
+| `fuzzer` | Sends malformed data to find bugs; slow and heavy | `dns-fuzz` |
+| `intrusive` | Risk of crashing service or looking like an attack | `http-open-proxy` |
+| `malware` | Checks for signs of backdoors or malware | `auth-spoof` |
+| `safe` | Low risk, does not intentionally disrupt the target | `ssh-hostkey` |
+| `version` | Works only with `-sV`, improves version detection | `skypev2-version` |
+| `vuln` | Checks for specific known vulnerabilities | `realvnc-auth-bypass` |
+
+
+
+### BCP/DR and audit use case
+In an audit context, running `--script=default` or `--script=safe` on a business-critical server is closer to a "health check" that can be done with lower risk of disruption. Running `--script=vuln` or `--script=exploit` on a production system that supports critical operations would normally require a separate authorization step, because the `exploit` and `intrusive` categories carry a real chance of crashing services. This is directly relevant to business continuity: a poorly-scoped scan against a live production system could itself cause the outage that a continuity plan is meant to prevent.
+
+
+
+
+## Running specific scripts and passing arguments
+Beyond categories, a specific script can be called directly by name. This is useful when the goal is a single, well-understood check rather than a broad category.
+
+
+### Running one script
+```nmap --script=http-fileupload-exploiter <target-ip>```
+This runs only the named script, `http-fileupload-exploiter`, against the target.
+
+
+### Running multiple scripts together
+```nmap --script=smb-enum-users,smb-enum-shares <target-ip>```
+Multiple script names can be combined with a comma, so both `smb-enum-users` and `smb-enum-shares` run in the same scan.
+
+
+### Passing arguments to a script
+Some scripts need extra input, such as a file path, URL, or credentials, to actually do their job. These are supplied with `--script-args`.
+```nmap -p 80 --script http-put --script-args http-put.url='/dav/shell.php',http-put.file='./shell.php'```
+Here, `http-put` is being told which URL to upload to and which local file to use, with the arguments separated by commas and linked to the script name with a period. Nmap's own reference reinforces this same pattern: arguments are written as `name=value` pairs, and can be scoped to one script using a prefix like `scriptname.argument` so the value only affects that script.
+
+
+
+### Getting help for a script
+```nmap --script-help http-put```
+This shows a short description, category, and usage details for the script directly from the local installation, without needing internet access. Nmap notes that the full list of scripts and arguments, with example use cases, is maintained online at the NSE documentation portal.
+
+
+
+### BCP/DR and audit use case
+In audit evidence gathering, `--script-args` is important because the same script can be reused safely across many systems by supplying different, approved parameters, such as a test file path in a designated safe directory rather than a random location. Recording the exact command and arguments used is also good audit practice, because it lets someone else reproduce the exact test later during a review or re-audit.
+
+
+
+
+## Searching for available scripts locally
+Nmap keeps scripts on disk, and that standard Linux tools can be used to search them without needing to browse the internet. This is a practical skill for working offline or in an isolated lab network, which is common in audit and DR test environments where internet access may be restricted for security reasons.
+
+
+### Where scripts live
+```ls /usr/share/nmap/scripts/```
+Nmap typically stores its script collection in `/usr/share/nmap/scripts/`.
+
+
+### Searching the script database
+```grep "ftp" /usr/share/nmap/scripts/script.db```
+This searches the script database file, `script.db`, for any script name containing "ftp". Nmap's documentation confirms that this database file lists the category or categories that each script belongs to, and is what Nmap uses internally to decide which scripts are available and how they are grouped.
+
+
+### A related official command
+```nmap --script-updatedb```
+This official command rebuilds the script database if scripts have been added, removed, or recategorized manually. It is included here because it is the "official" counterpart to the manual `grep` search, and it is useful when custom or downloaded scripts are added to the scripts folder.
+
+
+### BCP/DR and audit use case
+During a DR test in an isolated or air-gapped lab network, being able to search available scripts locally (instead of relying on the online NSE documentation portal) keeps the testing self-contained. This matters when the DR test environment is deliberately disconnected from production or the internet to avoid any risk of affecting live systems.
+
+
+
+
+## Firewall evasion techniques
+This introduces switches designed to test- how a target, firewall, or intrusion detection/prevention system (IDS/IPS) reacts to unusual or disguised traffic. These techniques should only be used in an authorized penetration test or an approved lab, since some of them are specifically designed to avoid detection, and using them without permission would normally violate any acceptable use or testing policy.
+
+
+### Fragmenting packets
+```sudo nmap -f <target-ip>```
+"-f" splits probe packets into smaller pieces, which can make them less likely to be recognized and blocked by simple, signature-based firewalls or IDS systems.
+
+
+### Setting a custom MTU
+```sudo nmap --mtu 24 <target-ip>```
+`--mtu` sets a specific maximum transmission unit size for fragmented packets, giving more control than `-f` alone over how the packets are split.
+
+
+### Idle scan using a zombie host
+```nmap -sI <zombie-host> <target-ip>```
+`-sI` performs an "idle scan," which uses a third-party "zombie" host to indirectly probe the target, so that the scan appears to originate from the zombie rather than the real scanning machine. This is one of the more advanced and situational techniques, mainly relevant to red-team style engagements rather than routine audit scanning.
+
+
+### Scanning from a specific source port
+```sudo nmap --source-port 53 <target-ip>```
+`--source-port` forces the scan to originate from a chosen port, such as port 53 (commonly associated with DNS), which some poorly configured firewalls may trust more than other ports.
+
+
+### Adding random data to packets
+```sudo nmap --data-length 25 <target-ip>```
+`--data-length` appends extra, random-looking data to packets so that they resemble normal application traffic rather than a bare probe packet, which can make them less likely to be flagged as scanning traffic.
+
+
+### Adding delay between packets
+```nmap --scan-delay 1s <target-ip>```
+`--scan-delay` inserts a pause between packets, which can help avoid detection systems that specifically look for a high rate of connection attempts in a short time.
+
+
+### BCP/DR and audit use case
+Firewall evasion techniques are directly relevant to a security audit that includes IDS/IPS effectiveness testing. If a firewall evasion technique such as `-f` or `--scan-delay` succeeds in getting past a control that was assumed to be blocking such traffic, that is itself an audit finding: the control is not working as intended, and this should be documented with the exact command used, the observed result, and a recommended fix, such as updating firewall or IDS signatures. In a DR context, this also matters because DR sites sometimes have weaker or less-tested perimeter controls than the primary site, so testing them the same way is a reasonable audit step before relying on that site during an actual failover.
+
+
+
+## How NSE scripts are structured internally
+Nmap's own documentation explains that NSE scripts run in different phases depending on their type:
+
+	1. "Prerule scripts" run before any scanning starts and do not need a live target; useful for tasks like DNS zone transfer discovery.
+	2. "Host scripts" run once per target host, after host discovery, port scanning, version detection, and OS detection are done.
+	3. "Service scripts" run against a specific open service, and can run multiple times if that service appears on more than one port.
+	4. "Postrule scripts" run after all targets have been scanned, useful for summarizing or comparing results across the whole scan, such as finding duplicate SSH host keys across many hosts.
+This structure explains why some NSE scripts only work with certain scan setups. For example, running `nmap -sn -sC <target>` still allows host scripts to run (since host discovery still happens), but service scripts cannot run because no port scan took place.
+
+
+
+## Selecting scripts with logical expressions
+Beyond simple category names, Nmap supports Boolean logic in the `--script` option using `and`, `or`, and `not`.
+
+```nmap --script "not intrusive" <target-ip>
+nmap --script "default or safe" <target-ip>
+nmap --script "default and safe" <target-ip>```
+The first example runs every script except those in the `intrusive` category, which is a practical way to keep a scan gentler on a production or DR-critical system. The second and third examples show how categories can be combined, either broadening the selection with `or` or narrowing it with `and`.
+
+
+### BCP/DR and audit use case
+Using `--script "not intrusive"` is a sensible default posture for scanning systems that support live business operations, since it deliberately removes the scripts most likely to disrupt a service. This kind of scoping decision, and the reason for it, is exactly the sort of detail that should be written into a scan methodology section of an audit report.
+
+
+
+## Danger of the "all" script set
+Nmap's documentation gives a specific warning about running every available script at once.
+
+```nmap --script all <target-ip>```
+`all` makes every script in the local script database eligible to run, but Nmap's own documentation warns this should be used cautiously, since it includes exploits, brute-force password crackers, and denial-of-service style scripts.
+
+
+### BCP/DR and audit use case
+This warning matters directly for audit planning: using `--script all` against a live production or DR environment without a clearly agreed scope could itself trigger an outage, which would be a serious process failure in an audit engagement. Any scan plan involving broad script sets should be reviewed and approved in the same way a penetration test scope would be approved, with a clear list of in-scope systems and time windows.
+
+
+
+## Practical, safe learning workflow for NSE
+1. Confirm the target is in scope and scanning is authorized.
+2. Run a basic scan first to see open ports.
+   ```nmap <target-ip>```
+3. Run the default script set for a general, lower-risk overview.
+   ```nmap -sC <target-ip>```
+4. Look up a specific script before running it directly.
+   ```nmap --script-help ftp-anon```
+5. Run that specific, understood script.
+   ```nmap --script ftp-anon -p 21 <target-ip>```
+6. Only after review, consider a narrow `vuln` check with `not intrusive` scoped out.
+   ```nmap --script "vuln and not intrusive" <target-ip>```
+7. Save the output as evidence.
+   ```nmap -sC -oA evidence/nse_scan_host1 <target-ip>```
+
 
