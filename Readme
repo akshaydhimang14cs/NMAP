@@ -49,11 +49,9 @@ This is why Nmap is often described as both a discovery tool and a security audi
 The following commands are a quick reference. The later sections explain the scan types in more detail.
 
 ### Host and service identification
-```bash
-nmap -sV <target-ip>
+```nmap -sV <target-ip>
 nmap -O <target-ip>
-sudo nmap -A <target-ip>
-```
+sudo nmap -A <target-ip>```
 
 		1. "-sV" detects service versions 
 		2. "-O" attempts operating system detection 
@@ -62,11 +60,9 @@ These options matter because Nmap is flexible. The same tool can be used for a q
 
 
 ### Port scan choices
-```bash
-nmap -sS <target-ip>
+```nmap -sS <target-ip>
 nmap -sT <target-ip>
-sudo nmap -sU <target-ip>
-```
+sudo nmap -sU <target-ip>```
 
 		1. "-sS" performs a SYN scan 
 		2. "-sT" performs a TCP connect scan 
@@ -74,14 +70,13 @@ sudo nmap -sU <target-ip>
 		
 
 ### Output, speed, and visibility
-```bash
-nmap -v <target-ip>
+```nmap -v <target-ip>
 nmap -vv <target-ip>
 nmap -T3 <target-ip>
 nmap -oN nmap_scan.txt <target-ip>
 nmap -oX nmap_scan.xml <target-ip>
-nmap -oA evidence/nmap_scan <target-ip>
-```
+nmap -oA evidence/nmap_scan <target-ip>```
+
 		1. "-v" gives more progress information; "-vv" gives still more detail. It is helpful when learning or monitoring a long scan
 		2. "-T3" Timing templates can speed up or slow down the scan depending on the need.  Faster templates can reduce scan time but may create more network load or less reliable results; use the least aggressive setting that meets the assessment need.
 		3. Output options can save results into text or structured files for later analysis. "-oN" saves human-readable normal output; "-oX" saves XML for parsing by tools; "-oA" saves all three normal, XML, and grepable-style output with one base filename. Saving output is essential when scan results will become audit evidence.
@@ -89,64 +84,60 @@ nmap -oA evidence/nmap_scan <target-ip>
 
 
 ### Ping scan: discover hosts only
-```bash
-nmap -sn 192.168.1.0/24
-```
-"-sn" performs host discovery without a port scan. Replace the example subnet with an authorized range. This is useful for making an asset list before selecting individual targets for deeper scans.
+```nmap -sn 192.168.1.0/24```
+"-sn" performs host discovery without a port scan. Replace the example subnet with an authorised range. 
+This is useful for making an asset list before selecting individual targets for deeper scans.
 
 
 ### ICMP echo discovery
-```bash
-nmap -PE <target-ip>
-```
-"-PE" asks Nmap to use ICMP echo requests, similar to a traditional ping, as part of host discovery. A missing reply does not prove that the host is down; firewalls often block ICMP.
+```nmap -PE <target-ip>```
+"-PE" asks Nmap to use ICMP echo requests, similar to a traditional ping, as part of host discovery. 
+A missing reply does not prove that the host is down; firewalls often block ICMP.
 
 
 ### Treat a target as online
-```bash
-nmap -Pn <target-ip>
-```
-"-Pn" skips host discovery and tells Nmap to scan as if the target is online. It is useful when ICMP or normal discovery traffic is blocked. It can make scans slower when used over a large range because Nmap tries each address instead of first identifying live hosts.
+```nmap -Pn <target-ip>```
+"-Pn" skips host discovery and tells Nmap to scan as if the target is online. It is useful when ICMP or normal discovery traffic is blocked. 
+It can make scans slower when used over a large range because Nmap tries each address instead of first identifying live hosts.
+
 
 
 
 ## Scan types
-This explains several scan types. The important point is that scan type changes the packet behaviour, the quality of information, the permissions needed, and the chance that a target logs the scan.
+This explains several scan types. The important point is that scan type changes the packet behaviour, the quality of information, the permissions needed, 
+and the chance that a target logs the scan.
 
 
 ### TCP connect scan
-```bash
-nmap -sT <target-ip>
-nmap -sT -p 22,80,443 <target-ip>
-```
-"-sT" completes the full TCP connection. It is reliable and easy to understand, and it can be used when raw-packet privileges are not available. The trade-off is that a completed connection is more visible in target logs than a SYN scan.
+```nmap -sT <target-ip>
+nmap -sT -p 22,80,443 <target-ip>```
+"-sT" completes the full TCP connection. It is reliable and easy to understand, and it can be used when raw-packet privileges are not available. 
+The trade-off is that a completed connection is more visible in target logs than a SYN scan.
 
 
 ### SYN scan
-```bash
-sudo nmap -sS <target-ip>
-sudo nmap -sS -sV <target-ip>
-```
-"-sS" is commonly called a half-open scan. It sends the opening SYN packet and evaluates the reply without completing a normal full connection for an open port. It is typically faster and less visible than "-sT", and it usually needs sudo/root privileges because it uses raw packets.
+```sudo nmap -sS <target-ip>
+sudo nmap -sS -sV <target-ip>```
+"-sS" is commonly called a half-open scan. It sends the opening SYN packet and evaluates the reply without completing a normal full connection for an open port. 
+It is typically faster and less visible than "-sT", and it usually needs sudo/root privileges because it uses raw packets.
 
 
 ### UDP scan
-```bash
-sudo nmap -sU <target-ip>
+```sudo nmap -sU <target-ip>
 sudo nmap -sU -p 53,67,68,123,161 <target-ip>```
-"-sU" checks UDP ports, which is necessary because some important services use UDP rather than TCP. UDP scanning is often slower and harder to interpret because UDP has no TCP-style handshake. Nmap may report `open|filtered`, meaning it cannot tell whether the port is genuinely open or whether a filter silently dropped the probe.
+"-sU" checks UDP ports, which is necessary because some important services use UDP rather than TCP. 
+UDP scanning is often slower and harder to interpret because UDP has no TCP-style handshake. 
+Nmap may report `open|filtered`, meaning it cannot tell whether the port is genuinely open or whether a filter silently dropped the probe.
 
 
 ### NULL scan
-```bash
-sudo nmap -sN <target-ip>```
-"-sN" sends a TCP packet with no flags set. It is a specialized scan used to study how a target or filter responds to unusual traffic. It is not the normal first choice, and results can be unreliable on some systems.
+```sudo nmap -sN <target-ip>```
+"-sN" sends a TCP packet with no flags set. It is a specialised scan used to study how a target or filter responds to unusual traffic. It is not the normal first choice, and results can be unreliable on some systems.
 
 
 ### FIN scan
-```bash
-sudo nmap -sF <target-ip>```
-"-sF" sends a TCP packet with the FIN flag. Like NULL scanning, it is a specialized technique useful for learning how TCP stacks and filters behave.
+```sudo nmap -sF <target-ip>```
+"-sF" sends a TCP packet with the FIN flag. Like NULL scanning, it is a specialised technique useful for learning how TCP stacks and filters behave.
 
 
 ### Xmas scan
@@ -209,7 +200,7 @@ This shows what the script does, what ports it uses, and whether it accepts argu
 
 ## Firewall and filtering considerations
 Scan results are influenced by firewalls, intrusion-detection controls, routing, and packet filtering. A port reported as `filtered` normally means Nmap could not determine whether it is open because filtering prevented a useful response.
-The document introduces ideas such as packet fragmentation, bad checksums, scan delay, and "-Pn". These should be understood as techniques for studying how controls respond in an explicitly authorized test, not as shortcuts for bypassing security on systems without permission.
+The document introduces ideas such as packet fragmentation, bad checksums, scan delay, and "-Pn". These should be understood as techniques for studying how controls respond in an explicitly authorised test, not as shortcuts for bypassing security on systems without permission.
 
 
 ### Reduce scan rate for a careful lab test
